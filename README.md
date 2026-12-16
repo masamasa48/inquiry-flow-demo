@@ -1,5 +1,9 @@
 # Inquiry Flow
 
+[操作画面を開く](https://masamasa48.github.io/inquiry-flow-demo/)
+
+ログイン・接続設定なしで、架空データを使った動作を試せます。公開画面から実際のDiscordへは送信しません。
+
 問い合わせの確認漏れや二重通知を防ぐための、問い合わせ整理・Discord通知の制作例です。架空データで操作できる画面と、GoogleスプレッドシートをDiscordへ接続するApps Scriptを公開しています。
 
 ## どのように使うか
