@@ -123,3 +123,53 @@ test('送信確認の対象には内容に加えて対応状況・シート・�
   selection.entries[0].row.status = '未確認'; selection.start = 3;
   assert.notEqual(context.selectionDigest_(selection), before);
 });
+
+test('存在しない日付と24時表記を拒否し、うるう年と時差を扱う', () => {
+  const row = core.samples(now)[0];
+  for (const dueAt of ['2026-02-30T09:00:00Z', '2100-02-29T09:00:00Z', '2026-04-31T09:00:00Z', '2026-12-16T24:00:00Z']) {
+    assert.throws(() => core.normalize({ ...row, dueAt }), /期限/);
+  }
+  for (const dueAt of ['2024-02-29T09:00:00+09:00', '2000-02-29T09:00:00Z']) {
+    assert.equal(core.normalize({ ...row, dueAt }).dueAt, dueAt);
+  }
+  assert.throws(() => core.normalize({ ...row, dueAt: new Date(NaN) }), /期限/);
+  assert.throws(() => core.normalize(null), /入力/);
+});
+
+test('受付拒否後は内容を変えても再送せず、拒否の記録を保持する', () => {
+  const h = harness(() => ({ code: 429 }));
+  const entry = prepare().slice(0, 1);
+  assert.equal(core.deliver(entry, h.adapter)[0].status, 'rejected');
+  const previous = h.state.get('DEMO-001');
+  const changed = core.samples(now); changed[0].body += ' 追記しました。';
+  assert.equal(core.deliver(prepare(changed).slice(0, 1), h.adapter)[0].status, 'blocked');
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.state.get('DEMO-001'), previous);
+});
+
+test('不完全・未知の保存記録を上書きして通知しない', () => {
+  for (const previous of ['corrupt', [], {}, { status: 'sent' }, { status: 'sent', fingerprint: 'old', receipt: 'invalid' }, { status: 'unexpected' }]) {
+    const h = harness(); h.state.set('DEMO-001', previous);
+    assert.equal(core.deliver(prepare().slice(0, 1), h.adapter)[0].status, 'blocked');
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.state.get('DEMO-001'), previous);
+  }
+});
+
+test('後ろの記録が読めない場合もバッチの最初から送信しない', () => {
+  const h = harness();
+  h.adapter.read = id => { if (id === 'DEMO-003') throw Error('unreadable state'); return null; };
+  assert.throws(() => core.deliver(prepare(), h.adapter), /unreadable state/);
+  assert.equal(h.calls.length, 0);
+  const entry = prepare()[0];
+  assert.throws(() => core.deliver([entry, entry], harness().adapter), /同じID/);
+});
+
+test('数値の受付IDや文字列のHTTP状態を成功と誤判定しない', () => {
+  for (const response of [{ code: '200', id: '100000000000000001' }, { code: 200, id: 100000000000000001 }, { code: 200, id: ['100000000000000001'] }]) {
+    const h = harness(() => response);
+    assert.equal(core.deliver(prepare().slice(0, 1), h.adapter)[0].status, 'unknown');
+    assert.equal(core.deliver(prepare().slice(0, 1), h.adapter)[0].status, 'blocked');
+    assert.equal(h.calls.length, 1);
+  }
+});
