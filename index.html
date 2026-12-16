@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="架空の問い合わせを整理して通知し、対応状況を管理するポートフォリオ用デモ。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Inquiry Flow｜問い合わせ対応の制作デモ</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="core.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">if</span><span>Inquiry Flow<small>問い合わせ対応の制作デモ</small></span></div>
+    <div class="workspace"><span class="workspace-avatar">S</span><div>Sample workspace<small>架空の問い合わせデータ</small></div></div>
+    <nav aria-label="表示内容"><a class="nav-active" href="#inbox"><span>▤</span> 受付一覧 <b>3</b></a><a href="#activity"><span>◷</span> 処理の記録</a><a href="#about"><span>◎</span> このデモについて</a></nav>
+    <div class="sidebar-note"><span class="small-label">PORTFOLIO / 01</span><p>小さな連携で、<br>確認作業をスムーズに。</p><span class="version">制作デモ v0.1</span></div>
+  </aside>
+  <main>
+    <header class="topbar"><span>業務効率化 <i>/</i> 問い合わせ対応</span><span class="local-badge"><span class="dot"></span> 操作体験・外部送信なし</span></header>
+    <section class="intro" id="inbox">
+      <div><div class="eyebrow">INQUIRY OPERATIONS</div><h1>問い合わせを、<br class="mobile-break">次の対応へ。</h1><p>受付情報を整理して通知。人が確認し、対応状況を記録する流れを体験できます。</p></div>
+      <button class="button secondary" id="reset">↺ 最初から試す</button>
+    </section>
+    <div class="flow" aria-label="処理の流れ"><span><b>01</b> 受付台帳</span><i>→</i><span><b>02</b> 分類・要点整理</span><i>→</i><span><b>03</b> Discord通知</span><i>→</i><span><b>04</b> 人が確認・記録</span></div>
+    <section class="stats" aria-label="対応状況">
+      <div class="stat"><span>未確認の問い合わせ</span><strong id="unread-count">3<small>件</small></strong><p>対応状況を選んで更新</p></div>
+      <div class="stat"><span>24時間以内の期限</span><strong id="due-count">1<small>件</small></strong><p>確認を急ぐものを把握</p></div>
+      <div class="stat"><span>通知プレビュー済み</span><strong id="sent-count">0<small>件</small></strong><p>同じ内容の重複を防止</p></div>
+      <div class="stat"><span>結果の確認が必要</span><strong id="unknown-count">0<small>件</small></strong><p>結果不明時は再送を停止</p></div>
+    </section>
+    <section class="work-grid">
+      <div class="inbox-panel panel">
+        <div class="panel-heading"><div><h2>受付一覧 <span class="count-pill">3</span></h2><p>架空データ / 分類方法：ルール判定</p></div><span class="sheet-label">▦ 台帳</span></div>
+        <div class="table-scroll"><table><thead><tr><th>問い合わせ</th><th>分類 / 優先度</th><th>対応状況</th><th>通知状態</th></tr></thead><tbody id="inquiry-rows"></tbody></table></div>
+        <div class="panel-actions"><button class="button primary" id="run">整理して通知をプレビュー <span>→</span></button><span id="run-hint">まずは3件をまとめて整理</span></div>
+        <div class="example-bar"><div><strong>運用中の困りごとも、試せます。</strong><span>同じ内容の再処理 / 通知結果が分からない場合</span></div><button class="button text-button" id="uncertain">結果不明の例を見る ↗</button></div>
+      </div>
+      <aside class="preview-panel panel" aria-label="通知内容のプレビュー">
+        <div class="panel-heading"><div><h2>通知プレビュー</h2><p>Discordでの通知内容を模擬表示</p></div><span class="demo-badge">DEMO</span></div>
+        <div class="discord-surface"><div class="discord-channel"># 問い合わせ確認</div><div class="message-top"><span class="bot-avatar">if</span><div><b>Inquiry Flow</b> <span class="bot-tag">APP</span><small>ローカルプレビュー</small></div></div><div id="message-area" aria-live="polite"><div class="empty-state"><span>↗</span><strong>確認しやすい通知へ</strong><p>「整理して通知をプレビュー」を押すと、要点・優先度・次の対応が表示されます。</p></div></div></div>
+        <div class="preview-caption">台帳と通知を見比べながら、対応状況を更新できます。<br>この画面から実際のDiscordへ送信されることはありません。</div>
+      </aside>
+    </section>
+    <section class="activity panel" id="activity"><div class="panel-heading"><div><h2>処理の記録</h2><p>何が起きたか、短い履歴で確認</p></div><span class="small-label">SESSION ONLY</span></div><ol id="activity-list" aria-live="polite"><li class="activity-empty">操作すると、ここに記録が表示されます。</li></ol></section>
+    <section class="about" id="about"><div><h2>このデモの範囲</h2><p>新規制作したポートフォリオ用の見本です。受託納品・顧客運用の実績ではありません。表示は架空データだけを使い、分類・要点整理はルールで処理します。</p></div><div><h3>連携コードも同梱</h3><p>Googleスプレッドシートから選択行を読み、Discordへ通知するApps Scriptを用意しています。実サービスへの接続確認は別途必要です。</p></div></section>
+    <footer>INQUIRY FLOW <span>Human review, connected.</span></footer>
+    <div id="notice" role="status" hidden></div>
+  </main>
+</body>
+</html>

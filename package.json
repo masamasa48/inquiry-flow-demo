@@ -1,0 +1,8 @@
+{
+  "name": "inquiry-flow-demo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fictional inquiry triage and notification portfolio demonstration",
+  "scripts": { "test": "node --test test/*.test.js" },
+  "engines": { "node": ">=20" }
+}
