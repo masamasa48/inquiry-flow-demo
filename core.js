@@ -17,6 +17,7 @@ var InquiryCore = (function () {
   }
 
   function normalize(row) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('問い合わせの入力を確認してください。');
     var id = clean(row.id, 80);
     if (!/^[A-Z][A-Z0-9-]{2,39}$/.test(id)) throw new Error('IDは英大文字・数字・ハイフンの3〜40文字にしてください。');
     var subject = clean(row.subject, 180);
@@ -24,9 +25,15 @@ var InquiryCore = (function () {
     if (!subject || !body) throw new Error(id + '：件名と問い合わせ本文が必要です。');
     var status = clean(row.status || '未確認', 20);
     if (STATUSES.indexOf(status) === -1) throw new Error(id + '：対応状況を確認してください。');
-    var due = row.dueAt instanceof Date ? row.dueAt.toISOString() : clean(row.dueAt, 40);
+    var due = row.dueAt instanceof Date ? (Number.isFinite(row.dueAt.getTime()) ? row.dueAt.toISOString() : '') : clean(row.dueAt, 40);
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/.test(due) || !Number.isFinite(Date.parse(due))) {
       throw new Error(id + '：期限はタイムゾーン付き日時にしてください。');
+    }
+    var year = Number(due.slice(0, 4)), month = Number(due.slice(5, 7)), day = Number(due.slice(8, 10));
+    var leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    var days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (month < 1 || month > 12 || day < 1 || day > days[month - 1] || Number(due.slice(11, 13)) > 23) {
+      throw new Error(id + '：期限に存在する日付・時刻を指定してください。');
     }
     return { id: id, subject: subject, body: body, dueAt: due, status: status };
   }
@@ -85,15 +92,26 @@ var InquiryCore = (function () {
   /* Store and transport are injected. No network access or persistent state here. */
   function deliver(entries, adapter) {
     var outcomes = [];
-    entries.forEach(function (entry) {
+    /* Read every record before posting anything, including a later corrupt record. */
+    var seen = Object.create(null);
+    var previousStates = entries.map(function (entry) {
+      if (seen[entry.row.id]) throw new Error('同じIDが複数あります：' + entry.row.id);
+      seen[entry.row.id] = true;
+      return adapter.read(entry.row.id);
+    });
+    entries.forEach(function (entry, index) {
       var id = entry.row.id;
-      var previous = adapter.read(id);
+      var previous = previousStates[index];
       if (entry.row.status === '完了') { outcomes.push({ id: id, status: 'completed' }); return; }
-      if (previous && ['sending', 'unknown'].indexOf(previous.status) !== -1) {
-        outcomes.push({ id: id, status: 'blocked' }); return;
-      }
-      if (previous && previous.status === 'sent' && previous.fingerprint === entry.fingerprint) {
-        outcomes.push({ id: id, status: 'duplicate' }); return;
+      if (previous != null) {
+        if (typeof previous !== 'object' || Array.isArray(previous) || previous.status !== 'sent' ||
+            typeof previous.fingerprint !== 'string' || !previous.fingerprint ||
+            typeof previous.receipt !== 'string' || !/^\d{10,25}$/.test(previous.receipt)) {
+          outcomes.push({ id: id, status: 'blocked' }); return;
+        }
+        if (previous.fingerprint === entry.fingerprint) {
+          outcomes.push({ id: id, status: 'duplicate' }); return;
+        }
       }
       adapter.write(id, { status: 'sending', fingerprint: entry.fingerprint, at: adapter.now() });
       var response;
@@ -102,8 +120,9 @@ var InquiryCore = (function () {
         adapter.write(id, { status: 'unknown', fingerprint: entry.fingerprint, at: adapter.now() });
         outcomes.push({ id: id, status: 'unknown' }); return;
       }
-      var status = response && response.code >= 200 && response.code < 300 && /^\d{10,25}$/.test(String(response.id || '')) ? 'sent'
-        : response && response.code >= 400 && response.code < 500 ? 'rejected' : 'unknown';
+      var code = response && Number.isInteger(response.code) ? response.code : 0;
+      var status = code >= 200 && code < 300 && typeof response.id === 'string' && /^\d{10,25}$/.test(response.id) ? 'sent'
+        : code >= 400 && code < 500 ? 'rejected' : 'unknown';
       var record = { status: status, fingerprint: entry.fingerprint, at: adapter.now() };
       if (status === 'sent') record.receipt = String(response.id);
       adapter.write(id, record);

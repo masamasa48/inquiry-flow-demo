@@ -103,6 +103,8 @@
     document.querySelectorAll('button, select').forEach(function (node) { node.disabled = busy; });
   }
   async function initialize(logText) {
+    clearTimeout(notify.timer);
+    $('notice').hidden = true;
     rows = InquiryCore.samples(base); states = Object.create(null); messages = Object.create(null); activity = []; selectedId = 'DEMO-002';
     await prepare();
     if (logText) addActivity(logText);
@@ -141,6 +143,14 @@
   }
   $('run').addEventListener('click', function () { run(false); });
   $('uncertain').addEventListener('click', function () { run(true); });
-  $('reset').addEventListener('click', function () { if (!busy) initialize('デモを最初の状態に戻しました'); });
-  initialize().catch(function () { notify('HTTPSの公開ページ、またはローカルサーバーから開いてください。'); });
+  $('reset').addEventListener('click', function () {
+    if (busy) return;
+    busy = true; render();
+    initialize('デモを最初の状態に戻しました')
+      .catch(function () { notify('デモを初期化できませんでした。ページを再読み込みしてください。'); })
+      .finally(function () { busy = false; if (lastEntries) render(); });
+  });
+  busy = true;
+  initialize().catch(function () { notify('HTTPSの公開ページ、またはローカルサーバーから開いてください。'); })
+    .finally(function () { busy = false; if (lastEntries) render(); });
 })();

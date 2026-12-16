@@ -70,6 +70,7 @@ function writeClassification_(selection) {
 function previewSelected() {
   var selection = selectedEntries_();
   writeClassification_(selection);
+  SpreadsheetApp.flush();
   SpreadsheetApp.getUi().alert('整理しました。分類はルール判定です。Discordへの送信は行っていません。');
 }
 
@@ -91,6 +92,13 @@ function webhookConfig_() {
   return { url: url, channel: channel, props: props };
 }
 
+function webhookObject_(response) {
+  try {
+    var value = JSON.parse(response.getContentText());
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch (_) { return {}; }
+}
+
 /* Manual diagnosis only. Never prints the secret URL or the response body. */
 function checkDemoConnection() {
   var config = webhookConfig_();
@@ -98,8 +106,7 @@ function checkDemoConnection() {
   try { response = UrlFetchApp.fetch(config.url, { muteHttpExceptions: true, followRedirects: false }); }
   catch (_) { console.log('接続確認：通信を開始できませんでした。秘密の設定値は表示しません。'); return; }
   var code = response.getResponseCode();
-  var body = {};
-  try { body = JSON.parse(response.getContentText()); } catch (_) { /* Do not log response content. */ }
+  var body = webhookObject_(response);
   console.log('接続確認：' + JSON.stringify({ httpStatus: code, channelMatches: code === 200 && String(body.channel_id) === config.channel, discordErrorCode: typeof body.code === 'number' ? body.code : null }));
 }
 
@@ -125,6 +132,7 @@ function sendSelectedToDiscord() {
   if (ui.alert('Discordへ送信', '選択した ' + before.entries.length + '件（' + ids + '）の件名・要点・期限を、設定したデモ用チャンネル ' + config.channel + ' へ送ります。氏名などは本文から自動で完全除去できないため、架空データのみを使用してください。続けますか？', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
   var lock = LockService.getScriptLock();
   lock.waitLock(5000);
+  var resultMessage;
   try {
     var selection = selectedEntries_();
     var current = selectionDigest_(selection);
@@ -135,9 +143,10 @@ function sendSelectedToDiscord() {
     try { check = UrlFetchApp.fetch(config.url, { muteHttpExceptions: true, followRedirects: false }); }
     catch (_) { throw new Error('通知先に接続できません。送信していません。'); }
     if (check.getResponseCode() !== 200) throw new Error('通知先を確認できません。送信していません。');
-    var meta;
-    try { meta = JSON.parse(check.getContentText()); } catch (_) { throw new Error('通知先を確認できません。'); }
+    var meta = webhookObject_(check);
     if (String(meta.channel_id) !== config.channel) throw new Error('設定された通知先と一致しません。送信していません。');
+    selection = selectedEntries_();
+    if (selectionDigest_(selection) !== digest) throw new Error('通知先の確認中に内容が変わりました。送信せず確認してください。');
     var stateKey = 'inquiry-demo:' + selection.ss.getId() + ':';
     var adapter = {
       sheetUrl: selection.ss.getUrl() + '#gid=' + selection.sheet.getSheetId(),
@@ -145,7 +154,11 @@ function sendSelectedToDiscord() {
       read: function (id) {
         var value = config.props.getProperty(stateKey + id);
         if (!value) return null;
-        try { return JSON.parse(value); } catch (_) { throw new Error('通知記録が不正です。上書きせず確認してください。'); }
+        try {
+          var record = JSON.parse(value);
+          if (!record || typeof record !== 'object' || Array.isArray(record)) throw new Error('invalid record');
+          return record;
+        } catch (_) { throw new Error('通知記録が不正です。上書きせず確認してください。'); }
       },
       write: function (id, value) { config.props.setProperty(stateKey + id, JSON.stringify(value)); },
       post: function (body) {
@@ -153,8 +166,7 @@ function sendSelectedToDiscord() {
           method: 'post', contentType: 'application/json', payload: JSON.stringify(body),
           muteHttpExceptions: true, followRedirects: false
         });
-        var receipt = {};
-        try { receipt = JSON.parse(response.getContentText()); } catch (_) { /* uncertain */ }
+        var receipt = webhookObject_(response);
         var code = response.getResponseCode();
         try {
           config.props.setProperty('LAST_DELIVERY_DIAGNOSTIC', JSON.stringify({
@@ -175,6 +187,9 @@ function sendSelectedToDiscord() {
         labels[result.status], state.at || '', state.receipt || ''
       ].map(demoCell_)]);
     });
-    ui.alert(results.map(function (r) { return r.id + '：' + labels[r.status]; }).join('\n'));
-  } finally { lock.releaseLock(); }
+    resultMessage = results.map(function (r) { return r.id + '：' + labels[r.status]; }).join('\n');
+  } finally {
+    try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+  }
+  ui.alert(resultMessage);
 }
